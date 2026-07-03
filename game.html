@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8"><title>GRBBR5NGIN3 — WASD Pro v9.0</title>
+    <style>
+        body,html{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#fff;font-family:monospace;user-select:none;}
+        #h{position:absolute;top:20px;left:20px;color:#000;background:rgba(255,255,255,0.96);padding:15px;border:2px solid #000;border-radius:6px;z-index:10;pointer-events:none;width:340px;box-shadow:0 0 10px rgba(0,0,0,0.1);}
+        h1{margin:0 0 5px 0;font-size:14px;}
+        p{margin:4px 0;font-size:12px;color:#333;}
+        canvas{display:block;width:100vw;height:100vh;}
+    </style>
+</head>
+<body>
+    <div id="h">
+        <h1>GRBBR5_ARSENAL_v9.0</h1>
+        <p>> ОТПИЛЕНО КУСКОВ: <span id="kt" style="color:#a00;font-weight:bold;">0</span></p>
+        <p>> ОРУЖИЕ: <span id="wpn-txt" style="color:#ff0055;font-weight:bold;">⚔️ СТАЛЬНАЯ КАТАНА</span></p>
+        <p style="margin-top:10px;font-size:11px;color:#555;">
+        * УПРАВЛЕНИЕ: [W],[A],[S],[D] — Летать свободно! 🚀<br>
+        * [5] — Катана ⚔️ │ [6] — Нож 🔪 │ [8] — Убрать пушки ✋<br>
+        * [ЛКМ] — Хватать сосиску левой рукой свободно кулаком ✊<br>
+        * [ПКМ] — Удар клинком! Если пушка убрана — хватка правой рукой!<br>
+        * [Q] — Слоумо ⏳ │ [7] — Спавн извивающейся сосиски 🌭<br>
+        * [E] — Смена лица 🙂 │ [R] — Очистить всю комнату
+        </p>
+    </div>
+    <canvas id="c"></canvas>
+    <script>
+        const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let floorY=window.innerHeight-60;
+        function res(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;floorY=window.innerHeight-60;}window.addEventListener('resize',res);res();
+        window.addEventListener('contextmenu',e=>e.preventDefault());
+
+        let mx=0,my=0,wTime=0,timeScale=1,isSlow=false,cuts=0,swingT=0,maxSwing=16;
+        let sSegments=[], sauce=[], wpnType='katana'; 
+        let pEmojis=['😎','🙂','🤖','😐','🤮'], pSkinIdx=0;
+        let player={x:300,y:300,r:20,lH:{x:0,y:0,fist:false,ang:0},rH:{x:0,y:0,fist:false,ang:0,swingAng:0}};
+        let activeKeys={};
+
+        function spawnSausage() {
+            let startX = mx || 400, startY = my || 200;
+            for(let i=0; i<8; i++) {
+                sSegments.push({x:startX+i*15,y:startY,ox:startX+i*15,oy:startY,r:9,grab:'N',id:Date.now()+i});
+            }
+        }
+        spawnSausage();
+
+        canvas.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;});
+        canvas.addEventListener('mousedown',e=>{
+            if(e.button===0){player.lH.fist=true;}
+            if(e.button===2){
+                if(wpnType==='none'){player.rH.fist=true;} 
+                else {swingT=wpnType==='katana'?16:8; maxSwing=swingT;} 
+            }
+        });
+
+        canvas.addEventListener('mouseup',e=>{
+            if(e.button===0){player.lH.fist=false;sSegments.forEach(s=>{if(s.grab=='L')s.grab='N';});}
+            if(e.button===2){player.rH.fist=false;if(wpnType==='none'){sSegments.forEach(s=>{if(s.grab=='R')s.grab='N';});}}
+        });
+        
+        window.addEventListener('keydown',e=>{
+            let key=e.key.toLowerCase();activeKeys[key]=true;
+            if(key==='7')spawnSausage();
+            if(key==='e'||key==='у'){pSkinIdx=(pSkinIdx+1)%pEmojis.length;}
+            if(key==='q'||key==='й'){isSlow=!isSlow;}
+            if(key==='5'){wpnType='katana';document.getElementById('wpn-txt').innerText="⚔️ СТАЛЬНАЯ КАТАНА";document.getElementById('wpn-txt').style.color="#ff0055";}
+            if(key==='6'){wpnType='knife';document.getElementById('wpn-txt').innerText="🔪 ОХОТНИЧИЙ НОЖ";document.getElementById('wpn-txt').style.color="#777b82";}
+            if(key==='8'){wpnType='none';document.getElementById('wpn-txt').innerText="✋ ПРИБРАНО В КОРЗИНУ";document.getElementById('wpn-txt').style.color="#0a0";}
+            if(key==='r'||key==='к'){sSegments=[];sauce=[];cuts=0;document.getElementById('kt').innerText="0";spawnSausage();}
+        });
+        window.addEventListener('keyup',e=>{activeKeys[e.key.toLowerCase()]=false;});
+        function limitHand(b, hand, tx, ty) {
+            let dx = tx - b.x, dy = ty - b.y, dist = Math.sqrt(dx*dx + dy*dy), maxReach = 60;
+            if (dist > maxReach) { hand.x = b.x + (dx / dist) * maxReach; hand.y = b.y + (dy / dist) * maxReach; } 
+            else { hand.x = tx; hand.y = ty; }
+        }
+
+        function loop() {
+            timeScale = isSlow ? 0.25 : 1.0; wTime += 0.04 * timeScale;
+
+            // 1. НАДЁЖНЫЙ ПОЛЁТ НА WASD С УЧЁТОМ СЛОУМО!
+            let flySpeed = 5 * timeScale;
+            if (activeKeys['w'] || activeKeys['ц']) player.y -= flySpeed;
+            if (activeKeys['s'] || activeKeys['ы']) player.y += flySpeed;
+            if (activeKeys['a'] || activeKeys['ф']) player.x -= flySpeed;
+            if (activeKeys['d'] || activeKeys['в']) player.x += flySpeed;
+
+            if (player.x < player.r) player.x = player.r;
+            if (player.x > canvas.width - player.r) player.x = canvas.width - player.r;
+            if (player.y < player.r) player.y = player.r;
+            if (player.y > floorY - player.r) player.y = floorY - player.r;
+
+            // Свободные лапы летят за мышкой
+            let targetLX = player.lH.fist ? mx : player.x - 35;
+            let targetLY = player.lH.fist ? my : player.y + 10;
+            let targetRX = mx; let targetRY = my;
+            limitHand(player, player.lH, targetLX, targetLY); limitHand(player, player.rH, targetRX, targetRY);
+
+            sSegments.forEach(s => {
+                if (s.grab === 'N') {
+                    if (player.lH.fist && Math.sqrt((player.lH.x - s.x)**2 + (player.lH.y - s.y)**2) < 25) s.grab = 'L';
+                    if (player.rH.fist && wpnType === 'none' && Math.sqrt((player.rH.x - s.x)**2 + (player.rH.y - s.y)**2) < 25) s.grab = 'R';
+                }
+            });
+
+            sSegments.forEach((s, idx) => {
+                if (s.grab === 'L') { s.x = player.lH.x; s.y = player.lH.y; s.vx = s.x - s.ox; s.vy = s.y - s.oy; s.ox = s.x; s.oy = s.y; }
+                else if (s.grab === 'R') { s.x = player.rH.x; s.y = player.rH.y; s.vx = s.x - s.ox; s.vy = s.y - s.oy; s.ox = s.x; s.oy = s.y; }
+                else {
+                    let vx = (s.x - s.ox) * 0.95, vy = (s.y - s.oy) * 0.95;
+                    s.ox = s.x; s.oy = s.y; s.x += vx * timeScale; s.y += (vy + 0.4) * timeScale;
+
+                    if (s.y >= floorY - s.r) {
+                        s.y = floorY - s.r; s.oy = s.y;
+                        let dir = Math.sign(s.x - player.x) || 1;
+                        if (Math.abs(s.x - player.x) < 350) {
+                            s.x += dir * 2.2 * Math.abs(Math.sin(wTime * 4 + idx)) * timeScale;
+                            s.y -= Math.abs(Math.cos(wTime * 5 + idx)) * 4 * timeScale;
+                        }
+                    }
+                    if (s.x < s.r) { s.x = s.r; s.ox = s.x + Math.abs(vx) * 0.4; }
+                    if (s.x > canvas.width - s.r) { s.x = canvas.width - s.r; s.ox = canvas.width - r - Math.abs(vx) * 0.4; }
+                }
+            });
+
+            for (let j = 0; j < 6; j++) {
+                for (let i = 0; i < sSegments.length - 1; i++) {
+                    let s1 = sSegments[i], s2 = sSegments[i + 1];
+                    if (s1.grab !== 'L' && s1.grab !== 'R' && s2.grab !== 'L' && s2.grab !== 'R') {
+                        let dx = s2.x - s1.x, dy = s2.y - s1.y, dist = Math.sqrt(dx*dx + dy*dy) || 1;
+                        let restL = 16; if (dist > 45) continue;
+                        let diff = restL - dist, px = (dx * diff / dist / 2) * 0.4, py = (dy * diff / dist / 2) * 0.4;
+                        s1.x -= px; s1.y -= py; s2.x += px; s2.y += py;
+                    }
+                }
+            }
+
+            let baseAng = Math.atan2(my - player.y, mx - player.x);
+            if (swingT > 0 && wpnType !== 'none') {
+                swingT--; player.rH.swingAng = baseAng - (swingT / maxSwing) * Math.PI + Math.PI / 2;
+                let bladeLen = wpnType === 'katana' ? 55 : 28;
+                let bladeX = player.rH.x + Math.cos(player.rH.swingAng) * bladeLen;
+                let bladeY = player.rH.y + Math.sin(player.rH.swingAng) * bladeLen;
+
+                sSegments.forEach((s) => {
+                    if (Math.sqrt((bladeX - s.x)**2 + (bladeY - s.y)**2) < s.r + 18) {
+                        let pushDir = Math.sign(s.x - player.x) || 1;
+                        s.x += pushDir * 35; s.ox = s.x;
+                        cuts++; document.getElementById('kt').innerText = cuts;
+
+                        for (let kIdx = 0; kIdx < 6; kIdx++) {
+                            sauce.push({
+                                x: s.x, y: s.y,
+                                vx: Math.cos(player.rH.swingAng) * 5 + (Math.random() - 0.5) * 4,
+                                vy: Math.sin(player.rH.swingAng) * 5 + (Math.random() - 0.6) * 4,
+                                color: Math.random() > 0.4 ? "#b30000" : "#ffcc00",
+                                l: 45
+                            });
+                        }
+                    }
+                });
+            } else { player.rH.swingAng = baseAng; }
+
+            for (let s = sauce.length - 1; s >= 0; s--) {
+                let sc = sauce[s]; sc.x += sc.vx * timeScale; sc.y += sc.vy * timeScale; sc.vy += 0.22 * timeScale;
+                if (sc.y > floorY) { sc.y = floorY; sc.vx = 0; sc.vy = 0; } sc.l--; if (sc.l <= 0) sauce.splice(s, 1);
+            }
+
+            ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#fafafa"; ctx.fillRect(0, floorY, canvas.width, 60);
+            ctx.strokeStyle = "#000000"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, floorY); ctx.lineTo(canvas.width, floorY); ctx.stroke();
+            ctx.strokeStyle = "#eeeeee"; ctx.lineWidth = 2; for(let i=0; i<canvas.width; i+=40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke(); }
+
+            sauce.forEach(sc => { ctx.fillStyle = sc.color; ctx.fillRect(sc.x, sc.y, 4, 4); });
+
+            for (let i = 0; i < sSegments.length; i++) {
+                let s = sSegments[i]; ctx.fillStyle = "#e57373"; ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                if (i < sSegments.length - 1) {
+                    let next = sSegments[i + 1]; let d = Math.sqrt((next.x - s.x)**2 + (next.y - s.y)**2);
+                    if (d < 45) {
+                        ctx.strokeStyle = "#e57373"; ctx.lineWidth = s.r * 2; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(next.x, next.y); ctx.stroke();
+                        ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(s.x, s.y - s.r); ctx.lineTo(next.x, next.y - s.r); ctx.moveTo(s.x, s.y + s.r); ctx.lineTo(next.x, next.y + s.r); ctx.stroke();
+                    }
+                }
+            }
+
+            ctx.save(); ctx.font = "52px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(pEmojis[pSkinIdx], player.x, player.y); ctx.restore();
+
+            player.lH.ang = Math.atan2(player.lH.y - player.y, player.lH.x - player.x);
+
+            ctx.font = "28px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.save(); ctx.translate(player.lH.x, player.lH.y); ctx.rotate(player.lH.ang); if(Math.abs(player.lH.ang)>Math.PI/2) ctx.scale(1,-1); ctx.fillText(player.lH.fist?"✊":"✋",0,0); ctx.restore();
+
+            ctx.save(); ctx.translate(player.rH.x, player.rH.y); ctx.rotate(player.rH.swingAng);
+            let isFlip = Math.abs(player.rH.swingAng) > Math.PI / 2; if(isFlip) ctx.scale(1, -1);
+            ctx.fillText((wpnType==='none')?(player.rH.fist?"✊":"✋"):"✋", 0, 0);
+            
+            if (wpnType === 'katana') {
+                ctx.strokeStyle = "#777b82"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(5, -2); ctx.lineTo(45, -2); ctx.stroke();
+                ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(8, -4); ctx.lineTo(43, -4); ctx.stroke();
+                ctx.fillStyle = "#800000"; ctx.fillRect(0, -3, 6, 6); 
+            } else if (wpnType === 'knife') {
+                ctx.strokeStyle = "#55585c"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(5, -2); ctx.lineTo(24, -2); ctx.stroke();
+                ctx.strokeStyle = "#999b9e"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(7, -3.5); ctx.lineTo(22, -3.5); ctx.stroke();
+                ctx.fillStyle = "#000"; ctx.fillRect(0, -2.5, 5, 5); 
+            }
+            ctx.restore();
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>
